@@ -47,10 +47,10 @@ jobs:
       - name: Analyze
         run: flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee analyze.txt; code=${PIPESTATUS[0]}; { echo '### flutter analyze (last 80 lines)'; echo '```'; tail -n 80 analyze.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit $code
 
-      - name: Build APK
-        run: flutter build apk --debug 2>&1 | tee build.txt; code=${PIPESTATUS[0]}; { echo '### flutter build apk (last 60 lines)'; echo '```'; tail -n 60 build.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit $code
+      - name: Build APK (release, split per ABI)
+        run: flutter build apk --release --split-per-abi 2>&1 | tee build.txt; code=${PIPESTATUS[0]}; { echo '### flutter build apk (last 60 lines)'; echo '```'; tail -n 60 build.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit $code
 
-      - name: Upload APK and logs
+      - name: Upload APKs and logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
