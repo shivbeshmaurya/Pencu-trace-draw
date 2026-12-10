@@ -17,14 +17,46 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Unzip project files
-        run: |
-          set -e
-          ZIP=$(find . -maxdepth 1 -iname "*.zip" | head -n1)
-          if [ -z "$ZIP" ]; then
-            echo "Koi .zip root mein nahi mila, skip kar rahe hain."
-          else
-            echo "Unzipping: $ZIP"
-            unzip -oq "$ZIP" -d _extracted
-            SRC=$(find _extracted -maxdepth 4 -type f -name pubspec.yaml -printf '%h\n' | head -n1)
-            if [ -z "$SRC" ]; then
-              echo "pubspec.yaml _extracted ke andar nahi mila"; exit 1
+        run: ZIP_FILE=$(ls *.zip 2>/dev/null | head -n1); if [ -n "$ZIP_FILE" ]; then unzip -oq "$ZIP_FILE" -d _extracted; SRC_DIR=$(find _extracted -maxdepth 4 -name pubspec.yaml | head -n1 | xargs -r dirname); if [ -n "$SRC_DIR" ]; then cp -rn "$SRC_DIR"/. .; fi; rm -rf _extracted; fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Flutter version
+        run: flutter --version
+
+      - name: Create Android project (if missing)
+        run: if [ ! -d android ]; then flutter create --platforms=android --project-name trace_draw --org com.entrepreneurs .; rm -f test/widget_test.dart; fi
+
+      - name: Prepare Android (permissions, desugaring)
+        run: python3 tools/prepare_android.py
+
+      - name: Pub get
+        run: flutter pub get || flutter pub upgrade --major-versions
+
+      - name: Generate launcher icons
+        run: dart run flutter_launcher_icons
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee analyze.txt; code=${PIPESTATUS[0]}; { echo '### flutter analyze (last 80 lines)'; echo '```'; tail -n 80 analyze.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit $code
+
+      - name: Build APK
+        run: flutter build apk --debug 2>&1 | tee build.txt; code=${PIPESTATUS[0]}; { echo '### flutter build apk (last 60 lines)'; echo '```'; tail -n 60 build.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"; exit $code
+
+      - name: Upload APK and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trace-draw-build
+          path: |
+            build/app/outputs/flutter-apk/*.apk
+            analyze.txt
+            build.txt
+          if-no-files-found: ignore
