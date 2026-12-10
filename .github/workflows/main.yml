@@ -1,0 +1,30 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip project files
+        run: |
+          set -e
+          ZIP=$(find . -maxdepth 1 -iname "*.zip" | head -n1)
+          if [ -z "$ZIP" ]; then
+            echo "Koi .zip root mein nahi mila, skip kar rahe hain."
+          else
+            echo "Unzipping: $ZIP"
+            unzip -oq "$ZIP" -d _extracted
+            SRC=$(find _extracted -maxdepth 4 -type f -name pubspec.yaml -printf '%h\n' | head -n1)
+            if [ -z "$SRC" ]; then
+              echo "pubspec.yaml _extracted ke andar nahi mila"; exit 1
