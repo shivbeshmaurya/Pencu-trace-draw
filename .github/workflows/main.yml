@@ -1,0 +1,83 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Flutter version
+        run: flutter --version
+
+      - name: Create Android project (if missing)
+        run: |
+          if [ ! -d android ]; then
+            flutter create --platforms=android --project-name trace_draw --org com.entrepreneurs .
+            rm -f test/widget_test.dart
+          fi
+
+      - name: Prepare Android (permissions, desugaring)
+        run: python3 tools/prepare_android.py
+
+      - name: Pub get
+        run: flutter pub get || flutter pub upgrade --major-versions
+
+      - name: Generate launcher icons
+        run: dart run flutter_launcher_icons
+
+      - name: Analyze
+        run: |
+          set +e
+          flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee analyze.txt
+          code=${PIPESTATUS[0]}
+          {
+            echo '### flutter analyze (last 80 lines)'
+            echo '```'
+            tail -n 80 analyze.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+
+      - name: Build APK
+        run: |
+          set +e
+          flutter build apk --debug 2>&1 | tee build.txt
+          code=${PIPESTATUS[0]}
+          {
+            echo '### flutter build apk (last 60 lines)'
+            echo '```'
+            tail -n 60 build.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+
+      - name: Upload APK and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trace-draw-build
+          path: |
+            build/app/outputs/flutter-apk/*.apk
+            analyze.txt
+            build.txt
+          if-no-files-found: ignore
